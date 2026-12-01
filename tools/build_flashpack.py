@@ -565,7 +565,17 @@ def gen_flash_bat(staging, device, model, port_ver, base_ver):
     if not FLASH_BAT_TEMPLATE.is_file():
         warn("线刷脚本模板缺失 —— 回退动态生成")
         return _gen_flash_bat_dynamic(staging, device, model, port_ver, base_ver)
-    text = FLASH_BAT_TEMPLATE.read_bytes().decode("gbk")
+    raw = FLASH_BAT_TEMPLATE.read_bytes()
+    text = None
+    for enc in ("utf-8-sig", "utf-8", "gbk"):
+        try:
+            text = raw.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    if text is None:
+        err("线刷脚本模板编码无法识别（支持 UTF-8 / GBK）")
+        return False
     size = super_raw_size()
     if size <= 0:
         err("packed/super.img 不存在，无法确定 super 大小，拒绝生成线刷脚本")
@@ -582,8 +592,14 @@ def gen_flash_bat(staging, device, model, port_ver, base_ver):
         text = text.replace(key, _bat_escape(value))
     text = text.replace("\r\n", "\n").replace("\n", "\r\n")
     bat = staging / "XMAPort-Flash.bat"
-    bat.write_bytes(text.encode("gbk", errors="replace"))
-    ok("线刷脚本(静态模板): {} (super {} 字节)".format(bat.name, size))
+    try:
+        payload = text.encode("gbk")
+    except UnicodeEncodeError as e:
+        warn("线刷脚本模板含 GBK 无法表示的字符，已替换: {}".format(e))
+        payload = text.encode("gbk", errors="replace")
+    bat.write_bytes(payload)
+    ok("线刷脚本(静态模板): {} (super {} 字节, {})".format(
+        bat.name, size, "utf-8" if enc.startswith("utf-8") else "gbk"))
     return True
 
 
