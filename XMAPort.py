@@ -1706,14 +1706,22 @@ def fix_density_tree():
         warn("product tree not found, skip density 560 fix")
 
 
-def fix_cpu_max_freq_tree():
-    """把 product device_features 的 cpu_max_freq 改成目标机型真实值。
+def fix_device_features_tree():
+    """补齐/修正 product device_features 的显示与处理器配置。
 
-    源包 product 可能带着源机型（18 Pro Max）的 5.01GHz 配置，Settings
-    的「处理器」页会直接显示 5.01GHz，而 14 Pro 的 SM8650 实际最高 3.3GHz。
-    这里按 XML 文本替换，不依赖具体文件名，幂等。
+    源包 product 可能带着源机型（18 Pro Max）的配置：
+      - cpu_max_freq=501（5.01GHz），14 Pro 的 SM8650 实际 3.3GHz；
+      - fpsList 只有 120/60，缺 90Hz；
+      - 缺 screen_resolution_supported，设置里没有「屏幕分辨率」入口。
+    按 XML 文本处理，不依赖具体文件名，幂等。
     """
     cpu_ghz = "330"
+    resolution_block = (
+        '    <integer-array name="screen_resolution_supported">\n'
+        '        <item>1440</item>\n'
+        '        <item>1080</item>\n'
+        '    </integer-array>\n'
+    )
     patched = 0
     for product in (SRC_FS / "product", TGT_FS / "product"):
         feat = product / "etc" / "device_features"
@@ -1724,18 +1732,24 @@ def fix_cpu_max_freq_tree():
                 raw = f.read_text(encoding="utf-8", errors="replace")
             except Exception:
                 continue
-            if "cpu_max_freq" not in raw:
-                continue
-            new = re.sub(r'(<integer name="cpu_max_freq">)\d+(</integer>)',
-                         r'\g<1>' + cpu_ghz + r'\g<2>', raw)
+            new = raw
+            if "cpu_max_freq" in new:
+                new = re.sub(r'(<integer name="cpu_max_freq">)\d+(</integer>)',
+                             r'\g<1>' + cpu_ghz + r'\g<2>', new)
+            if 'name="fpsList"' in new and '<item>90</item>' not in new:
+                # 在 fpsList 的 120 后插入 90；匹配不到则跳过，避免破坏 XML
+                new = re.sub(
+                    r'(<integer-array name="fpsList">\s*<item>120</item>)',
+                    r'\1\n        <item>90</item>', new, count=1)
+            if "screen_resolution_supported" not in new and "</features>" in new:
+                new = new.replace("</features>", resolution_block + "</features>")
             if new != raw:
                 f.write_text(new, encoding="utf-8")
-                info("cpu_max_freq -> {}GHz: {}".format(cpu_ghz[:1] + "." + cpu_ghz[1:], f))
-                log_write("cpu_max_freq patched: {} -> {}.{}GHz".format(
-                    f, cpu_ghz[:1], cpu_ghz[1:]))
+                info("device_features patched: {}".format(f))
+                log_write("device_features patched: {}".format(f))
                 patched += 1
     if not patched:
-        log_write("cpu_max_freq: no device_features xml patched")
+        log_write("device_features: no xml patched")
 
 
 def fix_screen_flicker_tree():
@@ -2487,8 +2501,8 @@ def one_click_port(auto=False):
     fix_vibrator_hal_tree()
     # shennong 原生密度 560（源头在 product/etc/build.prop）
     fix_density_tree()
-    # 处理器页最高频率（源包可能残留 5.01GHz）
-    fix_cpu_max_freq_tree()
+    # 处理器频率 / 90Hz / 屏幕分辨率入口
+    fix_device_features_tree()
     # 锁屏临黑偶发闪屏三处显示配置
     fix_screen_flicker_tree()
 
