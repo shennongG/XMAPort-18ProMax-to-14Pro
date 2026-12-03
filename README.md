@@ -115,8 +115,8 @@ shallow/keep_apps.conf           应用保护白名单
 | `2-Force-TWRP.bat` | 救砖：双槽刷 TWRP 并重建 `/data` |
 | `3-Format-Data.bat` | 单独在 TWRP 里重建 `/data` |
 
-`/data` 使用 `make_f2fs` 并开启 FBE 所需特性；`/metadata` 保留，避免首次开机丢失
-元数据加密密钥。脚本会在首次启动失败时自动再重启一次。
+`/data` 使用 `make_f2fs` 并开启 FBE 所需特性；`/metadata` 同时重建，清除旧密钥，
+避免切换 ROM 后出现 `init_user0_failed`。脚本会在首次启动失败时自动再重启一次。
 
 ### 打包资源
 
