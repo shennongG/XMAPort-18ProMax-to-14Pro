@@ -106,9 +106,9 @@ def check(path):
         if attr != "none":
             problems.append("Attributes 应为 none: {} = {}".format(name, attr))
         base = name[:-2] if name.endswith("_a") else name
-        if base == "mi_ext" and size > 140 * 1048576:
-            problems.append("mi_ext 达 {:.0f}MB (>140MB)，疑似误用源包镜像；"
-                            "底包 mi_ext 约 100MB".format(size / 1048576))
+        if base == "mi_ext" and size > 260 * 1048576:
+            problems.append("mi_ext 达 {:.0f}MB (>260MB)，疑似误用源包镜像；"
+                            "底包 mi_ext 约 170MB".format(size / 1048576))
 
     found = {n[:-2] if n.endswith("_a") else n for n, _, _, _ in parts}
     missing = REQUIRED - found

@@ -1333,6 +1333,7 @@ OS_VERSION_KEYS = (
     "ro.mi.os.version.code",
     "ro.mi.os.version.name",
     "ro.mi.os.version.incremental",
+    "ro.build.version.incremental",
 )
 
 
@@ -1416,6 +1417,9 @@ def inject_os_version_props(pack_cfg):
         ).get("ro.product.build.version.incremental", "")
         if inc.upper().startswith("OS4"):
             vals.setdefault("ro.mi.os.version.incremental", inc)
+            # ro.build.version.incremental 必须以源包产品版本为准；
+            # 底包 mi_ext 会把 4.0.2 写在前面，不能沿用。
+            vals["ro.build.version.incremental"] = inc
     if not vals:
         warn("source HyperOS version props not found, skip injection")
         log_write("WARNING: source HyperOS version props not found")
@@ -1700,6 +1704,38 @@ def fix_density_tree():
         log_write("WARNING: density fix failed: {}".format(e))
     if not found:
         warn("product tree not found, skip density 560 fix")
+
+
+def fix_cpu_max_freq_tree():
+    """把 product device_features 的 cpu_max_freq 改成目标机型真实值。
+
+    源包 product 可能带着源机型（18 Pro Max）的 5.01GHz 配置，Settings
+    的「处理器」页会直接显示 5.01GHz，而 14 Pro 的 SM8650 实际最高 3.3GHz。
+    这里按 XML 文本替换，不依赖具体文件名，幂等。
+    """
+    cpu_ghz = "330"
+    patched = 0
+    for product in (SRC_FS / "product", TGT_FS / "product"):
+        feat = product / "etc" / "device_features"
+        if not feat.is_dir():
+            continue
+        for f in feat.glob("*.xml"):
+            try:
+                raw = f.read_text(encoding="utf-8", errors="replace")
+            except Exception:
+                continue
+            if "cpu_max_freq" not in raw:
+                continue
+            new = re.sub(r'(<integer name="cpu_max_freq">)\d+(</integer>)',
+                         r'\g<1>' + cpu_ghz + r'\g<2>', raw)
+            if new != raw:
+                f.write_text(new, encoding="utf-8")
+                info("cpu_max_freq -> {}GHz: {}".format(cpu_ghz[:1] + "." + cpu_ghz[1:], f))
+                log_write("cpu_max_freq patched: {} -> {}.{}GHz".format(
+                    f, cpu_ghz[:1], cpu_ghz[1:]))
+                patched += 1
+    if not patched:
+        log_write("cpu_max_freq: no device_features xml patched")
 
 
 def fix_screen_flicker_tree():
@@ -2451,6 +2487,8 @@ def one_click_port(auto=False):
     fix_vibrator_hal_tree()
     # shennong 原生密度 560（源头在 product/etc/build.prop）
     fix_density_tree()
+    # 处理器页最高频率（源包可能残留 5.01GHz）
+    fix_cpu_max_freq_tree()
     # 锁屏临黑偶发闪屏三处显示配置
     fix_screen_flicker_tree()
 
@@ -2534,7 +2572,7 @@ def one_click_port(auto=False):
     if mi_ext_tree.is_dir():
         mi_ext_bytes = sum(p.stat().st_size for p in mi_ext_tree.rglob("*") if p.is_file())
     if (mi_ext_tree.is_dir() and mi_ext_cfg.is_file() and mi_ext_fc.is_file()
-            and mi_ext_bytes < 130 * 1024 * 1024):
+            and mi_ext_bytes < 300 * 1024 * 1024):
         log_write("Packing mi_ext from TARGET tree (version props patched, {:.1f} MB)"
                   .format(mi_ext_bytes / 1048576))
         info("Packing mi_ext from target tree (version props patched)...")
