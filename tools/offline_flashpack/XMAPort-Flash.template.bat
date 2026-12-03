@@ -285,7 +285,14 @@ if errorlevel 1 (
 	pause
 	goto DONE
 )
-echo.保留 /metadata（首次启动会自动沿用或重建加密密钥）
+echo.重建 /metadata（清除旧密钥，避免 init_user0_failed）
+%BIN%\adb shell "make_f2fs -f /dev/block/bootdevice/by-name/metadata" > "%TEMP%\xm_meta.log" 2>&1
+type "%TEMP%\xm_meta.log"
+findstr /i "format successful" "%TEMP%\xm_meta.log" >nul
+if errorlevel 1 (
+	color 0e
+	echo.[警告] /metadata 格式化失败，继续尝试启动
+)
 echo.格式化完成，正在重启进系统
 %BIN%\adb reboot
 set /a RETRY=0
