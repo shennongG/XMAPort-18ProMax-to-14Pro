@@ -259,24 +259,24 @@ set /a N=0
 :WAIT_TWRP
 set /a N+=1
 if !N! GTR 180 goto TWRP_TIMEOUT
-%BIN%\adb devices 2>&1 |findstr /i "recovery" >nul && goto TWRP_OK
+%BIN%\adb -d devices 2>&1 |findstr /i "recovery" >nul && goto TWRP_OK
 ping -n 2 127.0.0.1 >nul
 goto WAIT_TWRP
 :TWRP_OK
 echo.卸载 /data 的所有挂载点（TWRP 会把 dm 映射同时挂在 /data 与 /data/user/0，
 echo.只卸 /data 会 Device or resource busy，make_f2fs 必然失败）
-%BIN%\adb shell "for m in /data/user/0 /data/user /sdcard /data/media /data /metadata; do umount $m 2>/dev/null; done"
-%BIN%\adb shell "dmctl delete userdata 2>/dev/null; dmctl delete userdata 2>/dev/null"
-%BIN%\adb shell "grep -q 'userdata' /proc/mounts && echo STILL_MOUNTED || echo CLEAN" > "%TEMP%\xm_umount.log" 2>&1
+%BIN%\adb -d shell "for m in /data/user/0 /data/user /sdcard /data/media /data /metadata; do umount $m 2>/dev/null; done"
+%BIN%\adb -d shell "dmctl delete userdata 2>/dev/null; dmctl delete userdata 2>/dev/null"
+%BIN%\adb -d shell "grep -q 'userdata' /proc/mounts && echo STILL_MOUNTED || echo CLEAN" > "%TEMP%\xm_umount.log" 2>&1
 type "%TEMP%\xm_umount.log"
 findstr /i "STILL_MOUNTED" "%TEMP%\xm_umount.log" >nul
 if not errorlevel 1 (
 	color 0e
 	echo.[提示] 仍有挂载未卸掉，再尝试一次懒卸载
-	%BIN%\adb shell "umount -l /data 2>/dev/null; umount -l /data/user/0 2>/dev/null; dmctl delete userdata 2>/dev/null"
+	%BIN%\adb -d shell "umount -l /data 2>/dev/null; umount -l /data/user/0 2>/dev/null; dmctl delete userdata 2>/dev/null"
 )
 echo.正在用 make_f2fs 重建 /data（启用 FBE 加密特性，兼容 OS4）
-%BIN%\adb shell "make_f2fs -f -O encrypt,extra_attr,project_quota,compression /dev/block/bootdevice/by-name/userdata" > "%TEMP%\xm_fmt.log" 2>&1
+%BIN%\adb -d shell "make_f2fs -f -O encrypt,extra_attr,project_quota,compression /dev/block/bootdevice/by-name/userdata" > "%TEMP%\xm_fmt.log" 2>&1
 type "%TEMP%\xm_fmt.log"
 findstr /i "format successful" "%TEMP%\xm_fmt.log" >nul
 if errorlevel 1 (
@@ -286,7 +286,7 @@ if errorlevel 1 (
 	goto DONE
 )
 echo.重建 /metadata（清除旧密钥，避免 init_user0_failed）
-%BIN%\adb shell "make_f2fs -f /dev/block/bootdevice/by-name/metadata" > "%TEMP%\xm_meta.log" 2>&1
+%BIN%\adb -d shell "make_f2fs -f /dev/block/bootdevice/by-name/metadata" > "%TEMP%\xm_meta.log" 2>&1
 type "%TEMP%\xm_meta.log"
 findstr /i "format successful" "%TEMP%\xm_meta.log" >nul
 if errorlevel 1 (
@@ -294,7 +294,7 @@ if errorlevel 1 (
 	echo.[警告] /metadata 格式化失败，继续尝试启动
 )
 echo.格式化完成，正在重启进系统
-%BIN%\adb reboot
+%BIN%\adb -d reboot
 set /a RETRY=0
 set /a WAIT=0
 :WAIT_SYSTEM
@@ -302,7 +302,7 @@ timeout /t 5 /nobreak >nul
 set /a WAIT+=5
 if !WAIT! GTR 300 goto BOOT_TIMEOUT
 set "MODE="
-for /f "skip=1 tokens=1,2" %%A in ('%BIN%\adb devices 2^>nul') do (
+for /f "skip=1 tokens=1,2" %%A in ('%BIN%\adb -d devices 2^>nul') do (
 	if /i "%%B"=="recovery" set "MODE=recovery"
 	if /i "%%B"=="device" set "MODE=device"
 )
@@ -310,13 +310,13 @@ if /i "!MODE!"=="recovery" (
 	set /a RETRY+=1
 	if !RETRY! GTR 2 goto BOOT_TIMEOUT
 	echo.首次启动未完成（正在生成加密密钥），自动再重启一次...
-	%BIN%\adb reboot
+	%BIN%\adb -d reboot
 	set /a WAIT=0
 	goto WAIT_SYSTEM
 )
 if /i "!MODE!"=="device" (
 	set "BC="
-	for /f "delims=" %%C in ('%BIN%\adb shell getprop sys.boot_completed 2^>nul') do set "BC=%%C"
+	for /f "delims=" %%C in ('%BIN%\adb -d shell getprop sys.boot_completed 2^>nul') do set "BC=%%C"
 	if "!BC!"=="1" goto BOOT_OK
 )
 goto WAIT_SYSTEM
