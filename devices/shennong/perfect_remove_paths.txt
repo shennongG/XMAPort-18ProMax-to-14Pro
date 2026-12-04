@@ -5,8 +5,6 @@ app/subscreencenter/subscreencenter.apk
 data-app/MIUICalculator/MIUICalculator.apk
 data-app/MIUICalendar/MIUICalendar.apk
 data-app/MIUIScreenRecorder/MIUIScreenRecorder.apk
-data-app/MIUISecurityManager/MIUISecurityManager.apk
-data-app/MIUIThemeStore/MIUIThemeStore.apk
 data-app/VoiceAssistProxy/VoiceAssistProxy.apk
 etc/auto-install.json
 etc/build.prop.bak
