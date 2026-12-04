@@ -1461,7 +1461,7 @@ PRODUCT_IDENTITY_MARKER = "# XMAport v2: shennong identity (aligned with OS4.0.2
 # 4.0.27 基线镜像有、4.0.29 源包丢失的设备特性开关（排除 BL 伪装与 dex2oat 调优）
 PRODUCT_IDENTITY_APPEND = (
     "ro.mi.version.mi_product=empty",
-    "ro.product.port.autor=xmiport",
+    "ro.product.port.autor=xmaport",
     "ro.product.port.device=madrid",
     "ro.miui.special.aod.mask=0.57",
     "ro.odm.mm.vibrator.audio_haptic_support=true",
@@ -1474,6 +1474,51 @@ PRODUCT_IDENTITY_APPEND = (
     "fw.show_multiuserui=1",
     "ro.hwui.use_vulkan=true",
 )
+
+
+def inject_xmaport_features():
+    """写入本项目的功能开关，并挂到 product build.prop。
+
+    命名空间使用 feat.xmaport.*，不沿用第三方项目的 xmiport 前缀。
+    只包含本地主题导入、免费主题、去广告、电池信息展示等正常功能，
+    不包含付费主题破解。
+    """
+    lines = [
+        "# XMAPort feature flags",
+        "feat.xmaport.enabled=true",
+        "feat.xmaport.theme_enabled=true",
+        "feat.xmaport.theme_local_import=true",
+        "feat.xmaport.theme_free_only=true",
+        "feat.xmaport.theme_ads_off=true",
+        "feat.xmaport.securitycenter_enabled=true",
+        "feat.xmaport.securitycenter_battery_info=true",
+        "feat.xmaport.securitycenter_battery_temperature=true",
+    ]
+    body = "\n".join(lines) + "\n"
+    import_line = "import /product/etc/xmaport.prop"
+    done = 0
+    for product in (SRC_FS / "product", TGT_FS / "product"):
+        if not product.is_dir():
+            continue
+        etc = product / "etc"
+        if not etc.is_dir():
+            continue
+        prop = etc / "xmaport.prop"
+        if not prop.is_file() or prop.read_text(encoding="utf-8", errors="replace") != body:
+            prop.write_text(body, encoding="utf-8")
+            done += 1
+        bp = etc / "build.prop"
+        if bp.is_file():
+            raw = bp.read_text(encoding="utf-8", errors="replace")
+            if import_line not in raw:
+                bp.write_text(raw.rstrip() + "\n\n# XMAPort feature flags\n" + import_line + "\n",
+                              encoding="utf-8")
+                done += 1
+    if done:
+        info("xmaport feature flags written ({} files)".format(done))
+        log_write("xmaport feature flags written ({} files)".format(done))
+    else:
+        log_write("xmaport feature flags: no change")
 
 
 def inject_product_identity_props(pack_cfg):
@@ -2495,6 +2540,8 @@ def one_click_port(auto=False):
     inject_os_version_props(pack_cfg)
     # 把源包残留的 madrid 机型标识改成目标机型，避免设置参数缺项 / 自动亮度退化
     inject_product_identity_props(pack_cfg)
+    # 本项目功能开关（主题/电池信息，独立命名空间）
+    inject_xmaport_features()
     # 补齐 4.0.27 基线的性能调度属性，改善开应用 / 操作卡顿
     inject_golden_perf_props(pack_cfg)
     # Android 17 振动 HAL 双实例配置
